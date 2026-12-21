@@ -386,6 +386,19 @@
                 <div class="metric"><div class="metric-label">残りスタミナ</div><div class="metric-value" id="remainingStamina">—</div></div>
                 <div class="metric progress-metric"><div class="metric-label">次ランクまでの進捗</div><div class="metric-value" id="rankProgress">—</div></div>
             </div>
+            <section class="goal-calculator" aria-labelledby="targetRankHeading">
+                <h3 id="targetRankHeading">目標ランクまでの必要量</h3>
+                <div class="field-grid">
+                    <div><label for="targetRank">目標ランク</label><input id="targetRank" type="number" min="2" max="2950" step="1" value="2"></div>
+                </div>
+                <button class="primary" type="button" onclick="calculateTargetRank()">必要経験値と周回数を計算</button>
+                <div class="error" id="targetRankError" role="alert"></div>
+                <div class="result-grid" aria-live="polite">
+                    <div class="metric"><div class="metric-label">必要経験値</div><div class="metric-value" id="targetRequiredExp">—</div></div>
+                    <div class="metric"><div class="metric-label">必要周回数</div><div class="metric-value" id="targetRequiredRuns">—</div></div>
+                    <div class="metric"><div class="metric-label">スタミナ回復回数</div><div class="metric-value" id="targetRecoveryCount">—</div></div>
+                </div>
+            </section>
             <p class="notice" id="rankBoundary"></p>
             <p class="notice">このデータは「ぱずかる」のCSVを参考にしています。今現在ランク2950より先は無い為、上限を超えてしまった場合、計算は停止します。</p>
         </section>
@@ -728,6 +741,40 @@
             document.getElementById('dropMultiplierDetail').textContent='リーダー：'+leader.toFixed(1)+'倍　助っ人：'+helper.toFixed(1)+'倍';
 document.getElementById('dropDetail').textContent='ダンボ：'+bonus.toLocaleString('ja-JP')+'個（+'+(bonus*2).toLocaleString('ja-JP')+'%）';
         }
+        function calculateTargetRank() {
+            const start = inputNumber('currentRank'), target = inputNumber('targetRank'), expPerRun = currentExp, cost = inputNumber('dungeonStamina');
+            const error = document.getElementById('targetRankError'); error.textContent = '';
+            if (!Number.isInteger(start) || !rankByLevel.has(start)) { error.textContent = '現在のランクはCSVにある1〜2950の整数で入力してください。'; return; }
+            if (!Number.isInteger(target) || !rankByLevel.has(target) || target <= start) { error.textContent = '目標ランクが現在のランクより低いです。'; return; }
+            if (!Number.isInteger(cost) || cost < 1 || cost > 200) { error.textContent = '消費スタミナは1〜200の整数で入力してください。'; return; }
+            if (rankByLevel.get(start).stamina <= cost) {
+                const minimumRank = rankData.find(row => row.stamina > cost)?.rank;
+                error.textContent = minimumRank ? '現在の最大スタミナでは周回できません。ランクを' + minimumRank.toLocaleString() + '以上にしてください。' : 'CSV内に消費スタミナを上回る最大スタミナのランクがありません。';
+                return;
+            }
+            if (!Number.isSafeInteger(expPerRun) || expPerRun <= 0) { error.textContent = '先に経験値計算で1周あたりの経験値を1以上にしてください。'; return; }
+            let requiredExp = 0;
+            for (let level = start; level < target; level++) requiredExp += rankByLevel.get(level).nextrank;
+            if (!Number.isSafeInteger(requiredExp)) { error.textContent = '必要経験値が計算可能な範囲を超えています。'; return; }
+            let rank = start, stamina = rankByLevel.get(start).stamina, progress = 0, runs = 0, recoveries = 0;
+            while (rank < target) {
+                if (stamina < cost) {
+                    const maxStamina = rankByLevel.get(rank).stamina;
+                    if (maxStamina <= cost) { error.textContent = 'ランク' + rank.toLocaleString() + 'の最大スタミナでは周回できないため、ここで計算を停止しました。'; return; }
+                    stamina = maxStamina;
+                    recoveries++;
+                }
+                stamina -= cost; runs++; progress += expPerRun;
+                while (rank < target && progress >= rankByLevel.get(rank).nextrank) {
+                    progress -= rankByLevel.get(rank).nextrank;
+                    rank++;
+                    stamina = rankByLevel.get(rank).stamina;
+                }
+            }
+            document.getElementById('targetRequiredExp').textContent = requiredExp.toLocaleString('ja-JP') + ' EXP';
+            document.getElementById('targetRequiredRuns').textContent = runs.toLocaleString('ja-JP') + '周';
+            document.getElementById('targetRecoveryCount').textContent = recoveries.toLocaleString('ja-JP') + '回';
+        }
         function calculateRankUp() {
             const start=inputNumber('currentRank'), cost=inputNumber('dungeonStamina'), expPerRun=currentExp;
             const error=document.getElementById('rankError'), boundary=document.getElementById('rankBoundary'); error.textContent=''; boundary.textContent='';
@@ -814,4 +861,6 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
 
 </body>
 </html>
+
+
 
