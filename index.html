@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Puzzle Calculator</title>
+    <title>パズドラ計算機</title>
     <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 
@@ -153,7 +153,7 @@
 
 <body>
     <main class="container">
-        <h1>Puzzle<br>Calculator</h1>
+        <h1>Puzzle Exp&amp;Drop<br>Calculator</h1>
         <div class="tabs" role="tablist" aria-label="計算機の切り替え">
             <button type="button" role="tab" id="expTab" aria-controls="expPanel" aria-selected="true" tabindex="0">経験値</button>
             <button type="button" role="tab" id="dropTab" aria-controls="dropPanel" aria-selected="false" tabindex="-1">ドロップ率</button>
@@ -380,7 +380,7 @@
                 <div><label for="dungeonStamina">ダンジョン消費スタミナ</label><input id="dungeonStamina" type="number" min="1" max="200" step="1" value="99"></div>
             </div>
             <p class="info">連動中の1周経験値：<strong id="rankRunExp">0 EXP</strong></p>
-            <button class="primary" type="button" onclick="calculateRankUp()">計算</button>
+            <button class="primary" type="button" onclick="calculateRankUp()">ランク上げを計算</button>
             <div class="error" id="rankError" role="alert"></div>
             <div class="result-grid" aria-live="polite">
                 <div class="metric"><div class="metric-label">最終ランク</div><div class="metric-value" id="finalRank">—</div></div>
@@ -418,7 +418,7 @@
                 <div><label for="leaderReduction">リーダー軽減率（%）</label><input id="leaderReduction" type="number" min="0" max="100" step="1" value="0"></div>
                 <div><label for="friendReduction">フレンド軽減率（%）</label><input id="friendReduction" type="number" min="0" max="100" step="1" value="0"></div>
                 <div><label for="skillReduction">スキル軽減率（%）</label><input id="skillReduction" type="number" min="0" max="100" step="1" value="0"></div>
-                <div><label for="badgeReduction">バッジ軽減率（%）</label><input id="badgeReduction" type="number" min="0" max="100" step="1" value="0"></div>
+                <div><label>バッジ軽減</label><div class="radio-group"><label><input type="radio" name="badgeReductionMode" value="no" checked> なし</label><label><input type="radio" name="badgeReductionMode" value="yes"> あり</label></div><div id="badgeReductionField" hidden><label for="badgeReduction">バッジ軽減率（%）</label><input id="badgeReduction" type="number" min="0" max="100" step="any" value="0"></div></div>
                 <div><label for="recoveryLCount">回復L字の個数</label><input id="recoveryLCount" type="number" min="0" max="20" step="1" value="0"></div>
                 <div><label for="attributeAwakeningCount">通常覚醒：属性ダメージ軽減（1個7%）</label><input id="attributeAwakeningCount" type="number" min="0" step="1" value="0"></div>
                 <div><label for="attributeLatentPlusCount">潜在覚醒：属性ダメージ軽減＋（1枠2.5%）</label><input id="attributeLatentPlusCount" type="number" min="0" step="1" value="0"></div>
@@ -753,7 +753,7 @@ document.getElementById('dropDetail').textContent='ダンボ：'+bonus.toLocaleS
             const start = inputNumber('currentRank'), target = inputNumber('targetRank'), expPerRun = currentExp, cost = inputNumber('dungeonStamina');
             const error = document.getElementById('targetRankError'); error.textContent = '';
             if (!Number.isInteger(start) || !rankByLevel.has(start)) { error.textContent = '現在のランクはCSVにある1〜2950の整数で入力してください。'; return; }
-            if (!Number.isInteger(target) || !rankByLevel.has(target) || target <= start) { error.textContent = '目標ランクが現在のランクより低いです。'; return; }
+            if (!Number.isInteger(target) || !rankByLevel.has(target) || target <= start) { error.textContent = '目標ランクは現在のランクより高い、CSV内の2〜2950の整数で入力してください。'; return; }
             if (!Number.isInteger(cost) || cost < 1 || cost > 200) { error.textContent = '消費スタミナは1〜200の整数で入力してください。'; return; }
             if (rankByLevel.get(start).stamina <= cost) {
                 const minimumRank = rankData.find(row => row.stamina > cost)?.rank;
@@ -826,10 +826,12 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
         function calculateDamage() {
             const reverse = document.getElementById('damageMode').value === 'reverse';
             const source = inputNumber(reverse ? 'receivedDamage' : 'enemyDamage');
-            const leader = inputNumber('leaderReduction'), friend = inputNumber('friendReduction'), skill = inputNumber('skillReduction'), badge = inputNumber('badgeReduction'), recoveryLCount = inputNumber('recoveryLCount'), attributeAwakeningCount = inputNumber('attributeAwakeningCount'), attributeLatentPlusCount = inputNumber('attributeLatentPlusCount'), attributeLatentCount = inputNumber('attributeLatentCount');
+            const badgeEnabled = document.querySelector('input[name="badgeReductionMode"]:checked').value === 'yes';
+            const leader = inputNumber('leaderReduction'), friend = inputNumber('friendReduction'), skill = inputNumber('skillReduction'), badgeInput = badgeEnabled ? inputNumber('badgeReduction') : 0, recoveryLCount = inputNumber('recoveryLCount'), attributeAwakeningCount = inputNumber('attributeAwakeningCount'), attributeLatentPlusCount = inputNumber('attributeLatentPlusCount'), attributeLatentCount = inputNumber('attributeLatentCount');
+            const badge = badgeInput === 0 ? 0 : Math.round(badgeInput);
             const error = document.getElementById('damageError'); error.textContent = '';
             if (!Number.isFinite(source) || source < 0 || source > Number.MAX_SAFE_INTEGER || (!reverse && !Number.isSafeInteger(source))) { error.textContent = reverse ? '受けたダメージは0以上の数値で入力してください。' : '敵の攻撃ダメージは0以上の整数で入力してください。'; return; }
-            if (![leader,friend,skill,badge].every(Number.isInteger) || [leader,friend,skill,badge].some(rate => rate < 0 || rate > 100)) { error.textContent = '各軽減率は0〜100%の整数で入力してください。'; return; }
+            if (![leader,friend,skill].every(Number.isInteger) || [leader,friend,skill].some(rate => rate < 0 || rate > 100) || (badgeEnabled && (!Number.isFinite(badgeInput) || badgeInput < 0 || badgeInput > 100))) { error.textContent = 'リーダー・フレンド・スキル軽減は0〜100%の整数、バッジ軽減は0〜100%で入力してください。'; return; }
             if (!Number.isInteger(recoveryLCount) || recoveryLCount < 0 || recoveryLCount > 20) { error.textContent = '回復L字の個数は0〜20の整数で入力してください。'; return; }
             if (![attributeAwakeningCount,attributeLatentPlusCount,attributeLatentCount].every(Number.isSafeInteger) || [attributeAwakeningCount,attributeLatentPlusCount,attributeLatentCount].some(count => count < 0)) { error.textContent = '属性軽減の各個数は0以上の整数で入力してください。'; return; }
             const recoveryLReduction = recoveryLCount * 5;
@@ -837,8 +839,8 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
             const remainingRate = (1-leader/100)*(1-friend/100)*(1-skill/100)*(1-badge/100)*(1-recoveryLReduction/100)*(1-attributeReduction/100);
             if (reverse && remainingRate === 0) { error.textContent = '軽減率の合計でダメージが0になるため、敵のダメージを逆算できません。'; return; }
             const unroundedResult = source*remainingRate;
-            const result = reverse ? Math.ceil(source/remainingRate) : Math.floor(unroundedResult);
-            document.getElementById('damageResultTitle').textContent = reverse ? '敵のダメージ' : '最終的に受けるダメージ';
+            const result = reverse ? Math.ceil(source/remainingRate) : (badgeEnabled ? Math.floor(unroundedResult) + 1 : Math.floor(unroundedResult));
+            document.getElementById('damageResultTitle').textContent = reverse ? '必要な敵のダメージ' : '最終的に受けるダメージ';
             document.getElementById('damageResult').textContent = result.toLocaleString('ja-JP') + ' ダメージ';
             const unroundedDisplay = document.getElementById('damageUnroundedResult');
             unroundedDisplay.hidden = reverse;
@@ -848,7 +850,7 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
             document.getElementById('damageCopyStatus').textContent = '';
             document.getElementById('recoveryLReductionDetail').textContent = '回復L字による軽減：' + recoveryLReduction + '%';
             document.getElementById('attributeReductionDetail').textContent = '属性軽減による軽減：' + attributeReduction + '%';
-            document.getElementById('badgeReductionDetail').textContent = 'バッジによる軽減：' + badge + '%';
+            document.getElementById('badgeReductionDetail').textContent = document.querySelector('input[name="badgeReductionMode"]:checked').value === 'yes' ? 'バッジによる軽減：' + badge + '%' : 'バッジ軽減：なし';
         }
         async function copyUnroundedDamage() {
             const value = document.getElementById('damageUnroundedResult').dataset.copyValue;
@@ -874,10 +876,23 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
             calculateDamage();
         }
         document.getElementById('damageMode').addEventListener('change', updateDamageMode);
-        for (const id of ['enemyDamage','receivedDamage','leaderReduction','friendReduction','skillReduction','badgeReduction','recoveryLCount','attributeAwakeningCount','attributeLatentPlusCount','attributeLatentCount']) {
+        for (const id of ['enemyDamage','receivedDamage','leaderReduction','friendReduction','skillReduction','recoveryLCount','attributeAwakeningCount','attributeLatentPlusCount','attributeLatentCount']) {
             document.getElementById(id).addEventListener('input', calculateDamage);
             document.getElementById(id).addEventListener('change', calculateDamage);
         }
+        const badgeInputElement = document.getElementById('badgeReduction');
+        for (const mode of document.querySelectorAll('input[name="badgeReductionMode"]')) {
+            mode.addEventListener('change', () => {
+                document.getElementById('badgeReductionField').hidden = document.querySelector('input[name="badgeReductionMode"]:checked').value !== 'yes';
+                calculateDamage();
+            });
+        }
+        badgeInputElement.addEventListener('input', calculateDamage);
+        badgeInputElement.addEventListener('change', () => {
+            const value = Number(badgeInputElement.value);
+            if (Number.isFinite(value) && value !== 0) badgeInputElement.value = String(Math.round(value));
+            calculateDamage();
+        });
         calculateDamage();
         const panelTabs = Array.from(document.querySelectorAll("[role=tab]"));
         function activatePanel(tab) {
@@ -900,6 +915,27 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
 
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
