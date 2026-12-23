@@ -418,6 +418,7 @@
                 <div><label for="leaderReduction">リーダー軽減率（%）</label><input id="leaderReduction" type="number" min="0" max="100" step="1" value="0"></div>
                 <div><label for="friendReduction">フレンド軽減率（%）</label><input id="friendReduction" type="number" min="0" max="100" step="1" value="0"></div>
                 <div><label for="skillReduction">スキル軽減率（%）</label><input id="skillReduction" type="number" min="0" max="100" step="1" value="0"></div>
+                <div><label for="badgeReduction">バッジ軽減率（%）</label><input id="badgeReduction" type="number" min="0" max="100" step="1" value="0"></div>
                 <div><label for="recoveryLCount">回復L字の個数</label><input id="recoveryLCount" type="number" min="0" max="20" step="1" value="0"></div>
                 <div><label for="attributeAwakeningCount">通常覚醒：属性ダメージ軽減（1個7%）</label><input id="attributeAwakeningCount" type="number" min="0" step="1" value="0"></div>
                 <div><label for="attributeLatentPlusCount">潜在覚醒：属性ダメージ軽減＋（1枠2.5%）</label><input id="attributeLatentPlusCount" type="number" min="0" step="1" value="0"></div>
@@ -427,7 +428,7 @@
             <div class="error" id="damageError" role="alert"></div>
             <div class="result-box" aria-live="polite">
                 <div class="result-title" id="damageResultTitle">受けるダメージ</div>
-                <div class="result" id="damageResult">0</div><div class="info" id="damageUnroundedResult"></div><div class="info" id="recoveryLReductionDetail"></div><div class="info" id="attributeReductionDetail"></div><div class="damage-copy-row" id="damageUnroundedRow" hidden><button class="damage-copy-button" type="button" onclick="copyUnroundedDamage()">切り捨て前の値をコピー</button></div><div class="info" id="damageCopyStatus" aria-live="polite"></div>
+                <div class="result" id="damageResult">0</div><div class="info" id="damageUnroundedResult"></div><div class="info" id="recoveryLReductionDetail"></div><div class="info" id="attributeReductionDetail"></div><div class="info" id="badgeReductionDetail"></div><div class="damage-copy-row" id="damageUnroundedRow" hidden><button class="damage-copy-button" type="button" onclick="copyUnroundedDamage()">切り捨て前の値をコピー</button></div><div class="info" id="damageCopyStatus" aria-live="polite"></div>
             </div>
         </section></main>
 <script>
@@ -825,15 +826,15 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
         function calculateDamage() {
             const reverse = document.getElementById('damageMode').value === 'reverse';
             const source = inputNumber(reverse ? 'receivedDamage' : 'enemyDamage');
-            const leader = inputNumber('leaderReduction'), friend = inputNumber('friendReduction'), skill = inputNumber('skillReduction'), recoveryLCount = inputNumber('recoveryLCount'), attributeAwakeningCount = inputNumber('attributeAwakeningCount'), attributeLatentPlusCount = inputNumber('attributeLatentPlusCount'), attributeLatentCount = inputNumber('attributeLatentCount');
+            const leader = inputNumber('leaderReduction'), friend = inputNumber('friendReduction'), skill = inputNumber('skillReduction'), badge = inputNumber('badgeReduction'), recoveryLCount = inputNumber('recoveryLCount'), attributeAwakeningCount = inputNumber('attributeAwakeningCount'), attributeLatentPlusCount = inputNumber('attributeLatentPlusCount'), attributeLatentCount = inputNumber('attributeLatentCount');
             const error = document.getElementById('damageError'); error.textContent = '';
             if (!Number.isFinite(source) || source < 0 || source > Number.MAX_SAFE_INTEGER || (!reverse && !Number.isSafeInteger(source))) { error.textContent = reverse ? '受けたダメージは0以上の数値で入力してください。' : '敵の攻撃ダメージは0以上の整数で入力してください。'; return; }
-            if (![leader,friend,skill].every(Number.isInteger) || [leader,friend,skill].some(rate => rate < 0 || rate > 100)) { error.textContent = '各軽減率は0〜100%の整数で入力してください。'; return; }
+            if (![leader,friend,skill,badge].every(Number.isInteger) || [leader,friend,skill,badge].some(rate => rate < 0 || rate > 100)) { error.textContent = '各軽減率は0〜100%の整数で入力してください。'; return; }
             if (!Number.isInteger(recoveryLCount) || recoveryLCount < 0 || recoveryLCount > 20) { error.textContent = '回復L字の個数は0〜20の整数で入力してください。'; return; }
             if (![attributeAwakeningCount,attributeLatentPlusCount,attributeLatentCount].every(Number.isSafeInteger) || [attributeAwakeningCount,attributeLatentPlusCount,attributeLatentCount].some(count => count < 0)) { error.textContent = '属性軽減の各個数は0以上の整数で入力してください。'; return; }
             const recoveryLReduction = recoveryLCount * 5;
             const attributeReduction = Math.min(attributeAwakeningCount * 7 + attributeLatentPlusCount * 2.5 + attributeLatentCount, 100);
-            const remainingRate = (1-leader/100)*(1-friend/100)*(1-skill/100)*(1-recoveryLReduction/100)*(1-attributeReduction/100);
+            const remainingRate = (1-leader/100)*(1-friend/100)*(1-skill/100)*(1-badge/100)*(1-recoveryLReduction/100)*(1-attributeReduction/100);
             if (reverse && remainingRate === 0) { error.textContent = '軽減率の合計でダメージが0になるため、敵のダメージを逆算できません。'; return; }
             const unroundedResult = source*remainingRate;
             const result = reverse ? Math.ceil(source/remainingRate) : Math.floor(unroundedResult);
@@ -847,6 +848,7 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
             document.getElementById('damageCopyStatus').textContent = '';
             document.getElementById('recoveryLReductionDetail').textContent = '回復L字による軽減：' + recoveryLReduction + '%';
             document.getElementById('attributeReductionDetail').textContent = '属性軽減による軽減：' + attributeReduction + '%';
+            document.getElementById('badgeReductionDetail').textContent = 'バッジによる軽減：' + badge + '%';
         }
         async function copyUnroundedDamage() {
             const value = document.getElementById('damageUnroundedResult').dataset.copyValue;
@@ -872,7 +874,7 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
             calculateDamage();
         }
         document.getElementById('damageMode').addEventListener('change', updateDamageMode);
-        for (const id of ['enemyDamage','receivedDamage','leaderReduction','friendReduction','skillReduction','recoveryLCount','attributeAwakeningCount','attributeLatentPlusCount','attributeLatentCount']) {
+        for (const id of ['enemyDamage','receivedDamage','leaderReduction','friendReduction','skillReduction','badgeReduction','recoveryLCount','attributeAwakeningCount','attributeLatentPlusCount','attributeLatentCount']) {
             document.getElementById(id).addEventListener('input', calculateDamage);
             document.getElementById(id).addEventListener('change', calculateDamage);
         }
@@ -898,6 +900,7 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
 
 </body>
 </html>
+
 
 
 
