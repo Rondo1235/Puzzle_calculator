@@ -159,6 +159,7 @@
             <button type="button" role="tab" id="dropTab" aria-controls="dropPanel" aria-selected="false" tabindex="-1">ドロップ率</button>
             <button type="button" role="tab" id="rankTab" aria-controls="rankPanel" aria-selected="false" tabindex="-1">ランク上げ</button>
             <button type="button" role="tab" id="damageTab" aria-controls="damagePanel" aria-selected="false" tabindex="-1">ダメージ計算</button>
+            <button type="button" role="tab" id="effectiveHpTab" aria-controls="effectiveHpPanel" aria-selected="false" tabindex="-1">実質HP＆軽減率</button>
         </div>
         <section class="panel tool-panel" id="expPanel" role="tabpanel" aria-labelledby="expTab">
 <h2>基本設定</h2>
@@ -429,6 +430,32 @@
             <div class="result-box" aria-live="polite">
                 <div class="result-title" id="damageResultTitle">受けるダメージ</div>
                 <div class="result" id="damageResult">0</div><div class="info" id="damageUnroundedResult"></div><div class="info" id="recoveryLReductionDetail"></div><div class="info" id="attributeReductionDetail"></div><div class="info" id="badgeReductionDetail"></div><div class="damage-copy-row" id="damageUnroundedRow" hidden><button class="damage-copy-button" type="button" onclick="copyUnroundedDamage()">切り捨て前の値をコピー</button></div><div class="info" id="damageCopyStatus" aria-live="polite"></div>
+            </div>
+        </section>
+        <section class="panel" id="effectiveHpPanel" role="tabpanel" aria-labelledby="effectiveHpTab" hidden>
+            <h2>実質HP計算</h2>
+            <div class="field-grid">
+                <div><label for="effectiveBaseHp">倍率適用前のHP</label><input id="effectiveBaseHp" type="number" min="1" step="1" value="100000"></div>
+                <div><label for="effectiveLeaderHp">リーダーHP倍率</label><input id="effectiveLeaderHp" type="number" min="0.01" step="any" value="1.0"></div>
+                <div><label for="effectiveFriendHp">フレンドHP倍率</label><input id="effectiveFriendHp" type="number" min="0.01" step="any" value="1.0"></div>
+                <div><label for="effectiveLeaderShield">リーダー軽減率（%）</label><input id="effectiveLeaderShield" type="number" min="0" max="100" step="1" value="0"></div>
+                <div><label for="effectiveFriendShield">フレンド軽減率（%）</label><input id="effectiveFriendShield" type="number" min="0" max="100" step="1" value="0"></div>
+                <div><label for="effectiveSkillShield">スキル軽減率（%）</label><input id="effectiveSkillShield" type="number" min="0" max="100" step="1" value="0"></div>
+                <div><label>バッジ軽減</label><div class="radio-group"><label><input type="radio" name="effectiveBadgeMode" value="no" checked> なし</label><label><input type="radio" name="effectiveBadgeMode" value="yes"> あり</label></div><div id="effectiveBadgeField" hidden><label for="effectiveBadgeShield">バッジ軽減率（%）</label><input id="effectiveBadgeShield" type="number" min="0" max="100" step="any" value="0"></div></div>
+                <div><label for="effectiveRecoveryLCount">回復L字の個数（1個5%）</label><input id="effectiveRecoveryLCount" type="number" min="0" max="20" step="1" value="0"></div>
+                <div><label for="effectiveAttributeAwakeningCount">通常覚醒：属性ダメージ軽減（1個7%）</label><input id="effectiveAttributeAwakeningCount" type="number" min="0" step="1" value="0"></div>
+                <div><label for="effectiveAttributeLatentPlusCount">潜在覚醒：属性ダメージ軽減＋（1枠2.5%）</label><input id="effectiveAttributeLatentPlusCount" type="number" min="0" step="1" value="0"></div>
+                <div><label for="effectiveAttributeLatentCount">潜在覚醒：属性ダメージ軽減（1枠1.0%）</label><input id="effectiveAttributeLatentCount" type="number" min="0" step="1" value="0"></div>
+            </div>
+            <div class="error" id="effectiveHpError" role="alert"></div>
+            <div class="result-box" aria-live="polite">
+                <div class="result-title">実質HP</div>
+                <div class="result" id="effectiveHpResult">100,000</div>
+                <div class="result-title">実質HP倍率</div>
+                <div class="result" id="effectiveHpMultiplierResult">1倍</div>
+                <div class="result-title">実質軽減率</div>
+                <div class="result" id="effectiveReductionResult">0%</div>
+                <div class="info" id="effectiveHpDetail"></div>
             </div>
         </section></main>
 <script>
@@ -894,6 +921,63 @@ for (const id of ['normalExp','collab','dumbo','runMinutes','runSeconds']) {
             calculateDamage();
         });
         calculateDamage();
+        function calculateEffectiveHp() {
+            const hp = inputNumber('effectiveBaseHp');
+            const leaderHp = inputNumber('effectiveLeaderHp');
+            const friendHp = inputNumber('effectiveFriendHp');
+            const leaderShield = inputNumber('effectiveLeaderShield');
+            const friendShield = inputNumber('effectiveFriendShield');
+            const skillShield = inputNumber('effectiveSkillShield');
+            const badgeEnabled = document.querySelector('input[name="effectiveBadgeMode"]:checked').value === 'yes';
+            const badgeInput = badgeEnabled ? inputNumber('effectiveBadgeShield') : 0;
+            const badgeShield = badgeInput === 0 ? 0 : Math.round(badgeInput);
+            const recoveryLCount = inputNumber('effectiveRecoveryLCount');
+            const awakeningCount = inputNumber('effectiveAttributeAwakeningCount');
+            const latentPlusCount = inputNumber('effectiveAttributeLatentPlusCount');
+            const latentCount = inputNumber('effectiveAttributeLatentCount');
+            const error = document.getElementById('effectiveHpError');
+            error.textContent = '';
+            if (!Number.isSafeInteger(hp) || hp < 1) { error.textContent = '現在のチームHPは1以上の整数で入力してください。'; return; }
+            if (![leaderHp, friendHp].every(value => Number.isFinite(value) && value > 0)) { error.textContent = 'リーダーとフレンドのHP倍率は0より大きい数値で入力してください。'; return; }
+            const shields = [leaderShield, friendShield, skillShield];
+            if (!shields.every(Number.isInteger) || shields.some(rate => rate < 0 || rate > 100) || (badgeEnabled && (!Number.isFinite(badgeInput) || badgeInput < 0 || badgeInput > 100))) { error.textContent = 'リーダー・フレンド・スキル軽減は0〜100%の整数、バッジ軽減は0〜100%で入力してください。'; return; }
+            if (!Number.isInteger(recoveryLCount) || recoveryLCount < 0 || recoveryLCount > 20 || ![awakeningCount, latentPlusCount, latentCount].every(Number.isSafeInteger) || [awakeningCount, latentPlusCount, latentCount].some(count => count < 0)) { error.textContent = '回復L字と属性軽減の個数は0以上の整数で入力してください。'; return; }
+            const recoveryLReduction = recoveryLCount * 5;
+            const attributeReduction = Math.min(awakeningCount * 7 + latentPlusCount * 2.5 + latentCount, 100);
+            const allShields = [...shields, badgeShield, recoveryLReduction, attributeReduction];
+            const remainingRate = allShields.reduce((rate, shield) => rate * (1 - shield / 100), 1);
+            const hpMultiplier = leaderHp * friendHp;
+            const totalReduction = 1 - remainingRate;
+            const effectiveHpMultiplier = remainingRate === 0 ? Infinity : hpMultiplier / (1 - totalReduction);
+            const truncateDecimal = (value, digits) => {
+                const scale = 10 ** digits;
+                return Math.floor(value * scale + Number.EPSILON * Math.abs(value * scale) * 2) / scale;
+            };
+            const effectiveHp = hp * effectiveHpMultiplier;
+            const effectiveReduction = Number.isFinite(effectiveHpMultiplier) ? (1 - 1 / effectiveHpMultiplier) * 100 : 100;
+            document.getElementById('effectiveHpResult').textContent = Number.isFinite(effectiveHp) ? truncateDecimal(effectiveHp, 4).toLocaleString('ja-JP', { maximumFractionDigits: 4 }) : '無限';
+            document.getElementById('effectiveHpMultiplierResult').textContent = Number.isFinite(effectiveHpMultiplier) ? truncateDecimal(effectiveHpMultiplier, 4).toLocaleString('ja-JP', { maximumFractionDigits: 4 }) + '倍' : '無限';
+            document.getElementById('effectiveReductionResult').textContent = truncateDecimal(effectiveReduction, 2).toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + '%';
+            const reductions = `軽減率：リーダー${leaderShield}%／フレンド${friendShield}%／スキル${skillShield}%／バッジ${badgeEnabled ? badgeShield + '%' : 'なし'}／回復L字${recoveryLReduction}%／属性${attributeReduction}%`;
+            const multiplierText = Number.isFinite(effectiveHpMultiplier) ? truncateDecimal(effectiveHpMultiplier, 4).toLocaleString('ja-JP', { maximumFractionDigits: 4 }) + '倍' : '無限';
+            document.getElementById('effectiveHpDetail').textContent = `実質HP倍率：${multiplierText} ＝ HP倍率 ${hpMultiplier.toFixed(2)} ÷（1 − 総合軽減率 ${(totalReduction * 100).toFixed(2)}%）｜${reductions}`;
+        }
+        for (const id of ['effectiveBaseHp','effectiveLeaderHp','effectiveFriendHp','effectiveLeaderShield','effectiveFriendShield','effectiveSkillShield','effectiveBadgeShield','effectiveRecoveryLCount','effectiveAttributeAwakeningCount','effectiveAttributeLatentPlusCount','effectiveAttributeLatentCount']) {
+            document.getElementById(id).addEventListener('input', calculateEffectiveHp);
+            document.getElementById(id).addEventListener('change', calculateEffectiveHp);
+        }
+        for (const mode of document.querySelectorAll('input[name="effectiveBadgeMode"]')) {
+            mode.addEventListener('change', () => {
+                document.getElementById('effectiveBadgeField').hidden = document.querySelector('input[name="effectiveBadgeMode"]:checked').value !== 'yes';
+                calculateEffectiveHp();
+            });
+        }
+        document.getElementById('effectiveBadgeShield').addEventListener('change', event => {
+            const value = Number(event.target.value);
+            if (Number.isFinite(value) && value !== 0) event.target.value = String(Math.round(value));
+            calculateEffectiveHp();
+        });
+        calculateEffectiveHp();
         const panelTabs = Array.from(document.querySelectorAll("[role=tab]"));
         function activatePanel(tab) {
             for (const item of panelTabs) {
